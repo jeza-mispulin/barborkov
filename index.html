@@ -763,6 +763,16 @@ var PATHS=[{"pts": [[925.1, 605.4], [925.7, 607.4], [926.0, 609.5], [925.9, 611.
   function isToday(n) { return pragueToday() === dateOf(n); }
   var openedKey = function () { return "advent-opened-" + S.settings.year; };
   function openedSet() { try { return JSON.parse(store(openedKey()) || "[]"); } catch (e) { return []; } }
+  // a door with a task or game counts as opened (gold, bauble on the tree, notification) only once the task is done
+  var gateBtns = {};
+  function isGated(n) { var t = doorType(n); return gameDoor() === n || skiDoor() === n || t === "koleda" || t === "basnicka" || t === "lego" || t === "sampanske" || t === "pernik" || t === "scratch" || !!fxTypes()[t]; }
+  function completeDoor(n) {
+    if (canEdit) return;
+    if (markOpened(n)) { var nd = S.days[n] || {}, nt = String(nd.title || "").trim(); notifyOpen(n, "Barča právě otevřela okénko " + n + (nt ? ": " + nt : "") + " 🎁"); }
+    var b = gateBtns[n]; if (b) { b.classList.add("opened"); b.classList.remove("today"); }
+    var k = parseInt(n, 10);
+    if (ornEnabled() && !isHardKey(n) && k >= 1 && k <= 24 && ornSeen().indexOf(k) < 0) { ornPending = k; if (!(current && current.querySelector(".orn-gift"))) ornLand(); }
+  }
   function markOpened(n) { var s = openedSet(); if (s.indexOf(n) < 0) { s.push(n); store(openedKey(), JSON.stringify(s)); return true; } return false; }
   function blobUrl(id) { return "/_blob/" + encodeURIComponent(id); }
   // tell the real audio format from the file's first bytes (songs are stored under a video type)
@@ -887,8 +897,9 @@ var PATHS=[{"pts": [[925.1, 605.4], [925.7, 607.4], [926.0, 609.5], [925.9, 611.
       if (moved) { moved = false; return; }
       if (editing) return openEditor(n);
       if (!isUnlocked(n)) { b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); return showLocked(n); }
-      if (markOpened(n) && !canEdit) { var nd = S.days[n] || {}, nt = String(nd.title || "").trim(); notifyOpen(n, "Barča právě otevřela okénko " + n + (nt ? ": " + nt : "") + " 🎁"); }
-      b.classList.add("opened"); b.classList.remove("today");
+      if (!canEdit && isGated(n) && openedSet().indexOf(n) < 0) gateBtns[n] = b;
+      else { if (markOpened(n) && !canEdit) { var nd = S.days[n] || {}, nt = String(nd.title || "").trim(); notifyOpen(n, "Barča právě otevřela okénko " + n + (nt ? ": " + nt : "") + " 🎁"); }
+        b.classList.add("opened"); b.classList.remove("today"); }
       if (gameDoor() === n) return openGame(n);
       if (skiDoor() === n) return openSki(n);
       if (doorType(n) === "koleda") return openKoleda(n);
@@ -1368,7 +1379,7 @@ var PATHS=[{"pts": [[925.1, 605.4], [925.7, 607.4], [926.0, 609.5], [925.9, 611.
   function doneKey(kind) { return "advent-" + kind + "-" + S.settings.year; }
   function doneList(kind) { try { var a = JSON.parse(store(doneKey(kind)) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function isDone(kind, n) { return doneList(kind).indexOf(n) >= 0; }
-  function markDone(kind, n) { var a = doneList(kind); if (a.indexOf(n) < 0) { a.push(n); store(doneKey(kind), JSON.stringify(a)); } }
+  function markDone(kind, n) { var a = doneList(kind); if (a.indexOf(n) < 0) { a.push(n); store(doneKey(kind), JSON.stringify(a)); } completeDoor(n); }
   function doorType(n) { var d = S.days[n]; var t = d && d.type; return (t === "scratch" || t === "koleda" || t === "basnicka" || t === "lego" || t === "sampanske" || t === "pernik" || fxTypes()[t]) && gameDoor() !== n && skiDoor() !== n ? t : ""; }
 
   function addScratch(card, onDone) {
@@ -2827,6 +2838,7 @@ var PATHS=[{"pts": [[925.1, 605.4], [925.7, 607.4], [926.0, 609.5], [925.9, 611.
       if (fresh) hogSnd.play("win");
       finished = true; halt(); g.done = true; save();
       if (fresh) {
+        if (!test) completeDoor(n);
         if (!test) notifyOpen(n, "Hledací hra v okénku " + n + " dohrána za " + fmtTime(now()) + " ✨");
         var r = stage.getBoundingClientRect();
         for (var q = 0; q < 6; q++) (function (q) { setTimeout(function () { magicBurst(r.left + r.width * (.2 + Math.random() * .55), r.top + r.height * (.2 + Math.random() * .6), 26, 140); }, q * 220); })(q);
@@ -3220,6 +3232,7 @@ var PATHS=[{"pts": [[925.1, 605.4], [925.7, 607.4], [926.0, 609.5], [925.9, 611.
       var had = rewardOf(), now = easy ? "easy" : "hard";
       if (!had) { if (test) testReward = now; else store(skiKey() + "-reward", now); }
       R.rewardNote = had && had !== now;
+      if (!test) completeDoor(n);
       if (!test) { try { store(skiKey(), JSON.stringify({ done: true, t: Math.round(t), lives: R.lives, easy: easy })); } catch (e) {} notifyOpen(n, "Lyžařská hra v okénku " + n + " dojeta za " + fmtTime(t) + (easy ? " (lehčí verze, " + fails + " neúspěšných pokusů)" : " (těžká verze!)") + (had ? ", dárek už měla z dřívějška" : "") + " ⛷"); store(skiKey() + "-fails", "0"); }
       var r = cv.getBoundingClientRect();
       for (var q = 0; q < 6; q++) (function (q) { setTimeout(function () { magicBurst(r.left + r.width * (.15 + Math.random() * .7), r.top + r.height * (.2 + Math.random() * .5), 26, 140); }, q * 220); })(q);
